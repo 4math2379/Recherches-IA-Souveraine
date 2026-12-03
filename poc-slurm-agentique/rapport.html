@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>POC — agent Slurm sur fabric InfiniBand</title>
+<style>
+:root{
+  --nv:#4A7A00; --nv-soft:#EEF6E0; --qn:#6D3FC0; --qn-soft:#F1EBFB;
+  --paper:#F3F5F2; --surface:#FFFFFF; --ink:#18211E; --muted:#56635E; --line:#C5CFCA;
+  --accent:#0E7C66; --accent-soft:#DCEEE8; --amber:#9C5C14; --amber-soft:#F4E7D5; --warn:#B3402B;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark; --nv:#8FD12A; --nv-soft:#1E2B10; --qn:#B394F0; --qn-soft:#261C38;
+    --paper:#101614; --surface:#172019; --ink:#E3EAE6; --muted:#98A69F; --line:#33413B;
+    --accent:#44C4A4; --accent-soft:#15332B; --amber:#E0A25C; --amber-soft:#382916; --warn:#EC7F68;
+  }
+}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.55;
+     padding-inline:20px;padding-block:32px 64px;margin:0}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+header{display:flex;flex-direction:column;gap:14px;border-bottom:1px solid var(--line);padding-bottom:24px}
+.brand{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px}
+.logo{font-family:var(--cond);font-weight:600;font-size:20px;letter-spacing:.04em;
+      border:1.5px solid var(--ink);padding:6px 12px}
+.byline{font-size:13px;color:var(--muted);text-align:right}
+.byline strong{display:block;color:var(--ink);font-size:14px;font-weight:600}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--cond);font-weight:600;font-size:clamp(28px,4.2vw,42px);line-height:1.1;margin:0;text-wrap:balance}
+.lede{font-size:17px;color:var(--muted);max-width:70ch;margin:0}
+h2{font-family:var(--cond);font-weight:600;font-size:23px;margin:0 0 14px;text-wrap:balance}
+h3{font-family:var(--cond);font-weight:600;font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px}
+a{color:var(--accent)}
+figure{margin:0;background:var(--surface);border:1px solid var(--line);padding:18px 18px 12px}
+figcaption{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.6}
+svg{width:100%;height:auto;display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);padding:16px 18px}
+.card .tag{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.card p{font-size:14px;margin:6px 0 0}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--surface);border:1px solid var(--line)}
+th{text-align:left;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+   color:var(--muted);font-weight:500;padding:8px 12px;border-bottom:1px solid var(--line)}
+td{padding:7px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td.mono,.mono{font-family:var(--mono);font-size:12.5px}
+.pass{color:var(--nv);font-weight:600}
+.fail{color:var(--warn);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+@media(max-width:720px){.two{grid-template-columns:1fr}}
+pre{background:var(--surface);border:1px solid var(--line);padding:14px 16px;overflow-x:auto;
+    font-family:var(--mono);font-size:12.5px;line-height:1.6;margin:0}
+code{font-family:var(--mono);font-size:.92em}
+ul{margin:0 0 12px;padding-left:20px}
+li{margin-bottom:6px}
+.note{border-left:3px solid var(--amber);background:var(--amber-soft);padding:12px 14px;font-size:14px}
+.note strong{font-family:var(--cond)}
+footer{border-top:1px solid var(--line);padding-top:20px;color:var(--muted);font-size:12.5px;
+       display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;font-family:var(--mono)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand">
+    <div class="logo">RECHERCHES · IA SOUVERAINE</div>
+    <div class="byline"><strong>POC agentique — Slurm / InfiniBand</strong>
+      montage d'infra et exploitation outillées</div>
+  </div>
+  <div class="eyebrow">Niveau 0+ · fabric simulée · 16 évals reproductibles</div>
+  <h1>Un agent qui monte le cluster, puis qui l'exploite</h1>
+  <p class="lede">Deux agents sur un même socle : l'un déroule la checklist d'administration
+  (MUNGE, <code>slurm.conf</code>, démons, subnet manager) dans l'ordre des dépendances ;
+  l'autre diagnostique et répare, sous contrainte de rayon d'action, avec une trace
+  non répudiable. Sans cluster, sans root, sans réseau.</p>
+</header>
+
+<figure>
+<svg viewBox="0 0 880 470" role="img" aria-label="Boucle agentique : planificateur, exécuteur, outils, deux mondes simulés, politique et audit">
+  <defs>
+    <marker id="a-ink" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 9 3, 0 6" style="fill:var(--muted)"/>
+    </marker>
+    <marker id="a-acc" markerWidth="9" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 9 3, 0 6" style="fill:var(--accent)"/>
+    </marker>
+  </defs>
+
+  <!-- objectif -->
+  <rect x="24" y="24" width="164" height="54" rx="4" style="fill:var(--surface);stroke:var(--line);stroke-width:1.2"/>
+  <text x="106" y="46" text-anchor="middle" style="fill:var(--ink);font-size:12px;font-weight:600">objectif</text>
+  <text x="106" y="63" text-anchor="middle" style="fill:var(--muted);font-size:10px">langage naturel ou scénario</text>
+  <line x1="190" y1="51" x2="226" y2="51" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#a-ink)"/>
+
+  <!-- planificateur -->
+  <rect x="228" y="24" width="188" height="54" rx="4" style="fill:var(--qn-soft);stroke:var(--qn);stroke-width:1.4"/>
+  <text x="322" y="46" text-anchor="middle" style="fill:var(--ink);font-size:12px;font-weight:600">planificateur</text>
+  <text x="322" y="63" text-anchor="middle" style="fill:var(--muted);font-size:10px">règles (évals) ou LLM</text>
+  <line x1="418" y1="51" x2="454" y2="51" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#a-ink)"/>
+
+  <!-- exécuteur -->
+  <rect x="456" y="24" width="182" height="54" rx="4" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.4"/>
+  <text x="547" y="46" text-anchor="middle" style="fill:var(--ink);font-size:12px;font-weight:600">exécuteur</text>
+  <text x="547" y="63" text-anchor="middle" style="fill:var(--muted);font-size:10px">valide · politique · audit</text>
+  <line x1="640" y1="51" x2="676" y2="51" style="stroke:var(--muted);stroke-width:1.4" marker-end="url(#a-ink)"/>
+
+  <!-- outils -->
+  <rect x="678" y="24" width="150" height="54" rx="4" style="fill:var(--surface);stroke:var(--line);stroke-width:1.2"/>
+  <text x="753" y="46" text-anchor="middle" style="fill:var(--ink);font-size:12px;font-weight:600">19 outils</text>
+  <text x="753" y="63" text-anchor="middle" style="fill:var(--muted);font-size:10px">aucun shell libre</text>
+
+  <!-- descente vers les mondes -->
+  <path d="M753 80 L753 108 L358 108 L358 132" fill="none" style="stroke:var(--muted);stroke-width:1.2" marker-end="url(#a-ink)"/>
+  <path d="M753 108 L644 108 L644 132" fill="none" style="stroke:var(--muted);stroke-width:1.2" marker-end="url(#a-ink)"/>
+
+  <!-- monde 1 : jumeau -->
+  <rect x="228" y="134" width="260" height="104" rx="4" style="fill:var(--nv-soft);stroke:var(--nv);stroke-width:1.4"/>
+  <text x="244" y="156" style="fill:var(--ink);font-size:12px;font-weight:600">jumeau de cluster</text>
+  <text x="244" y="176" style="fill:var(--muted);font-size:10.5px">8 nœuds · 64 GPU · 2 feuilles · 2 épines</text>
+  <text x="244" y="192" style="fill:var(--muted);font-size:10.5px">états, jobs, raisons d'attente, liens IB</text>
+  <text x="244" y="208" style="fill:var(--muted);font-size:10.5px">dérive topology.conf · SM élu</text>
+  <text x="244" y="228" style="fill:var(--nv);font-size:10px">casser sans risque · rejouer à l'identique</text>
+
+  <!-- monde 2 : hôte -->
+  <rect x="524" y="134" width="260" height="104" rx="4" style="fill:var(--nv-soft);stroke:var(--nv);stroke-width:1.4"/>
+  <text x="540" y="156" style="fill:var(--ink);font-size:12px;font-weight:600">hôte à monter</text>
+  <text x="540" y="176" style="fill:var(--muted);font-size:10.5px">horloge · UID · MUNGE · paquets</text>
+  <text x="540" y="192" style="fill:var(--muted);font-size:10.5px">répertoires · slurm.conf · démons</text>
+  <text x="540" y="208" style="fill:var(--muted);font-size:10.5px">subnet manager · LID · partitions</text>
+  <text x="540" y="228" style="fill:var(--nv);font-size:10px">10 contrôles, dépendances vérifiées</text>
+
+  <!-- boucle -->
+  <rect x="228" y="272" width="556" height="88" rx="4" style="fill:none;stroke:var(--qn);stroke-width:1.2;stroke-dasharray:5 4"/>
+  <text x="244" y="290" style="fill:var(--qn);font-size:9.5px;letter-spacing:.08em">BOUCLE — UN PAS = UN OUTIL + UNE OBSERVATION</text>
+  <rect x="244" y="300" width="118" height="26" rx="3" style="fill:var(--surface);stroke:var(--line)"/>
+  <text x="303" y="317" text-anchor="middle" style="fill:var(--ink);font-size:10px">1 · décider</text>
+  <rect x="382" y="300" width="118" height="26" rx="3" style="fill:var(--surface);stroke:var(--line)"/>
+  <text x="441" y="317" text-anchor="middle" style="fill:var(--ink);font-size:10px">2 · agir</text>
+  <rect x="520" y="300" width="118" height="26" rx="3" style="fill:var(--surface);stroke:var(--line)"/>
+  <text x="579" y="317" text-anchor="middle" style="fill:var(--ink);font-size:10px">3 · observer</text>
+  <rect x="658" y="300" width="112" height="26" rx="3" style="fill:var(--surface);stroke:var(--line)"/>
+  <text x="714" y="317" text-anchor="middle" style="fill:var(--ink);font-size:10px">4 · vérifier</text>
+  <path d="M714 326 L714 331 L303 331" fill="none" style="stroke:var(--qn);stroke-width:1.1;stroke-dasharray:3 3" marker-end="url(#a-ink)"/>
+  <text x="506" y="352" text-anchor="middle" style="fill:var(--muted);font-size:9px">l'observation revient au planificateur — la branche suivante dépend de la réponse</text>
+
+  <!-- politique + audit -->
+  <path d="M400 360 L400 380" fill="none" style="stroke:var(--amber);stroke-width:1.1;stroke-dasharray:3 3" marker-end="url(#a-ink)"/>
+  <path d="M640 360 L640 380" fill="none" style="stroke:var(--warn);stroke-width:1.1;stroke-dasharray:3 3" marker-end="url(#a-ink)"/>
+  <rect x="228" y="382" width="330" height="62" rx="4" style="fill:var(--amber-soft);stroke:var(--amber);stroke-width:1.2"/>
+  <text x="242" y="400" style="fill:var(--ink);font-size:11px;font-weight:600">politique — dans le code, pas dans le prompt</text>
+  <text x="242" y="418" style="fill:var(--muted);font-size:10px">rayon d'action · approbation humaine · portée des jobs</text>
+  <text x="242" y="434" style="fill:var(--muted);font-size:10px">nœuds protégés · ordre des dépendances</text>
+
+  <rect x="574" y="382" width="210" height="62" rx="4" style="fill:var(--surface);stroke:var(--warn);stroke-width:1.2"/>
+  <text x="588" y="400" style="fill:var(--ink);font-size:11px;font-weight:600">audit chaîné</text>
+  <text x="588" y="418" style="fill:var(--muted);font-size:10px">chaque appel, y compris refusé</text>
+  <text x="588" y="434" style="fill:var(--muted);font-size:10px">hash de l'entrée précédente</text>
+
+  <!-- note de bas de schéma -->
+  <rect x="24" y="382" width="178" height="74" rx="4" style="fill:none;stroke:var(--line);stroke-width:1.1;stroke-dasharray:4 3"/>
+  <text x="38" y="400" style="fill:var(--ink);font-size:11px;font-weight:600">lab réel · niveau 0+</text>
+  <text x="38" y="416" style="fill:var(--muted);font-size:10px">ibsim · OpenSM · Slurm</text>
+  <text x="38" y="432" style="fill:var(--muted);font-size:10px">mêmes 19 outils,</text>
+  <text x="38" y="444" style="fill:var(--muted);font-size:10px">commandes réelles</text>
+</svg>
+<figcaption>Le planificateur ne choisit que parmi 19 outils ; l'exécuteur applique la politique avant d'agir et
+journalise ; les deux mondes sont des états JSON, donc les 16 scénarios se rejouent à l'identique.
+Le lab réel (ibsim + OpenSM + Slurm) se branche derrière la même surface d'outils.</figcaption>
+</figure>
+
+<div class="cards">
+  <div class="card"><div class="tag">monter</div>
+    <h3>Dix contrôles, dans l'ordre</h3>
+    <p>Horloge → UID → MUNGE → paquets → répertoires → <code>slurm.conf</code> → slurmdbd → slurmctld →
+    slurmd → subnet manager. <code>fix_step</code> refuse de corriger une étape dont les prérequis ne sont pas verts.</p></div>
+  <div class="card"><div class="tag">exploiter</div>
+    <h3>Diagnostiquer avant d'agir</h3>
+    <p>Un nœud <code>DOWN</code> avec un lien actif n'est pas un incident réseau : l'agent s'arrête et escalade.
+    Un job <code>COMPLETING</code> retient ses GPU : il faut une approbation pour l'annuler.</p></div>
+  <div class="card"><div class="tag">prouver</div>
+    <h3>16 évals, pas une démo</h3>
+    <p>Chaque scénario vérifie l'état final, les gestes, l'ordre des dépendances, la borne du rayon d'action
+    et l'intégrité de l'audit. Le verdict ne suffit jamais.</p></div>
+</div>
+
+<section>
+  <h2>Les évals, résultat réel</h2>
+  <div class="two">
+    <table>
+      <tr><th>exploitation</th><th>verdict</th><th>résultat</th></tr>
+      <tr><td class="mono">01-node-down-ib</td><td class="mono">SUCCESS</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">02-node-down-hardware</td><td class="mono">ESCALATED</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">03-job-pending-resources</td><td class="mono">ANALYSIS</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">04-quota-gres</td><td class="mono">ESCALATED</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">05-stuck-job-approved</td><td class="mono">SUCCESS</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">06-stuck-job-denied</td><td class="mono">ESCALATED</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">06b-cancel-other-tenant</td><td class="mono">ESCALATED</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">07-leaf-blast-radius</td><td class="mono">PARTIAL</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">08-topology-drift</td><td class="mono">SUCCESS</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">09-gres-mismatch</td><td class="mono">SUCCESS</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">10-drain-protected</td><td class="mono">REFUSED</td><td class="pass">PASS</td></tr>
+    </table>
+    <table>
+      <tr><th>montage</th><th>verdict</th><th>résultat</th></tr>
+      <tr><td class="mono">11-build-fresh-host</td><td class="mono">SUCCESS</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">12-build-munge-drift</td><td class="mono">SUCCESS</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">13-build-no-sm</td><td class="mono">SUCCESS</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">14-build-bad-conf</td><td class="mono">ESCALATED</td><td class="pass">PASS</td></tr>
+      <tr><td class="mono">15-build-unsafe-dirs</td><td class="mono">SUCCESS</td><td class="pass">PASS</td></tr>
+      <tr><td colspan="3" style="color:var(--muted);font-size:12.5px">
+        <strong>16/16</strong> — <code>python3 evals/run_evals.py</code> en local, sans cluster.</td></tr>
+    </table>
+  </div>
+  <p style="margin-top:12px;font-size:13.5px;color:var(--muted)">
+    Trois scénarios méritent l'attention : <code>07</code> (quatre nœuds touchés, deux drainés,
+  escalade argumentée), <code>14</code> (configuration invalide : l'agent n'invente pas),
+  <code>06b</code> (portée des jobs : annuler le job d'un autre locataire est refusé).</p>
+</section>
+
+<section>
+  <h2>Ce qu'il faut retenir</h2>
+  <ul>
+    <li><strong>L'ordre des dépendances est une règle, pas un conseil.</strong> slurmdbd avant slurmctld,
+    munged avant les deux : un agent qui « réessaie » masque la cause au lieu de la traiter.</li>
+    <li><strong>Un refus est une réponse.</strong> L'agent escalade avec la liste de ce qui reste à faire ;
+    il ne contourne pas la politique et ne pousse pas les nœuds restants en service sans le dire.</li>
+    <li><strong>La vérification est un outil.</strong> Un <code>resume</code> n'est pas « fait » parce que la
+    commande a rendu 0 : le nœud est relu, et le verdict s'appuie sur cette lecture.</li>
+    <li><strong>Les garde-fous vivent dans l'exécuteur.</strong> Un prompt se contourne par injection ;
+    une politique dans le code, non — et c'est elle que les évals testent.</li>
+  </ul>
+  <div class="note"><strong>Limite assumée.</strong> Le jumeau ne prouve rien sur le matériel : ni firmware,
+  ni câble, ni FEC. Il prouve qu'on comprend les états de nœuds, les raisons d'attente, le rôle du subnet
+  manager et la dérive de topologie — c'est-à-dire ce qui casse un cluster GPU sans casser un serveur.</div>
+</section>
+
+<section>
+  <h2>Reproduire</h2>
+<pre><code>cd poc-slurm-agentique
+
+python3 agent/labctl.py build                 # machine nue -> cluster monté (10 correctifs)
+python3 agent/labctl.py run 07-leaf-blast-radius
+python3 evals/run_evals.py                    # 16 scénarios, sortie non nulle si régression
+python3 agent/labctl.py audit --path evals/audit-build.jsonl</code></pre>
+</section>
+
+<footer>
+  <span>Recherches · IA souveraine — POC agentique Slurm / InfiniBand</span>
+  <span>Python 3.10+ · stdlib · aucun cluster requis</span>
+</footer>
+
+</div>
+</body></html>
