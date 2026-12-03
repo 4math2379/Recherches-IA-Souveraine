@@ -1,0 +1,145 @@
+{
+  "cluster": "nouslab",
+  "slurm_version": "25.05.4",
+  "generated_by": "lab/scripts/up.sh (jumeau) — même modèle d'état que le lab réel",
+  "partitions": [
+    {"name": "gpu", "nodes": "gpu[01-08]", "max_time": "1-00:00:00", "default": true, "qos": "normal"},
+    {"name": "debug", "nodes": "gpu[01-02]", "max_time": "00:30:00", "default": false, "qos": "debug"}
+  ],
+  "accounts": [
+    {"name": "lab-a", "user": "alice", "grp_tres_gpu": 64},
+    {"name": "lab-b", "user": "bob", "grp_tres_gpu": 8},
+    {"name": "lab-c", "user": "carol", "grp_tres_gpu": 32},
+    {"name": "lab-d", "user": "dave", "grp_tres_gpu": 32}
+  ],
+  "nodes": [
+    {"name": "login01", "role": "login", "state": "idle", "reason": null, "cpus": 32,
+     "memory_mb": 131072, "gres": {}, "gpu_alloc": 0, "rail": null, "leaf": null,
+     "hca": null, "ib": null, "boot": "2026-11-28T07:40:00+00:00",
+     "drained_at": null, "drain_reason": null, "protected": true},
+    {"name": "gpu01", "role": "compute", "state": "alloc", "reason": null, "cpus": 64,
+     "memory_mb": 1024000, "gres": {"gpu": 8}, "gpu_alloc": 8, "rail": 0, "leaf": "leaf1",
+     "hca": "mlx5_0", "ib": {"state": "Active", "rate": 400}, "boot": "2026-12-01T08:12:00+00:00",
+     "drained_at": null, "drain_reason": null},
+    {"name": "gpu02", "role": "compute", "state": "alloc", "reason": null, "cpus": 64,
+     "memory_mb": 1024000, "gres": {"gpu": 8}, "gpu_alloc": 8, "rail": 0, "leaf": "leaf1",
+     "hca": "mlx5_0", "ib": {"state": "Active", "rate": 400}, "boot": "2026-12-01T08:12:00+00:00",
+     "drained_at": null, "drain_reason": null},
+    {"name": "gpu03", "role": "compute", "state": "alloc", "reason": null, "cpus": 64,
+     "memory_mb": 1024000, "gres": {"gpu": 8}, "gpu_alloc": 8, "rail": 0, "leaf": "leaf1",
+     "hca": "mlx5_0", "ib": {"state": "Active", "rate": 400}, "boot": "2026-12-01T08:12:00+00:00",
+     "drained_at": null, "drain_reason": null},
+    {"name": "gpu04", "role": "compute", "state": "idle", "reason": null, "cpus": 64,
+     "memory_mb": 1024000, "gres": {"gpu": 8}, "gpu_alloc": 0, "rail": 0, "leaf": "leaf1",
+     "hca": "mlx5_0", "ib": {"state": "Active", "rate": 400}, "boot": "2026-12-01T08:12:00+00:00",
+     "drained_at": null, "drain_reason": null},
+    {"name": "gpu05", "role": "compute", "state": "alloc", "reason": null, "cpus": 64,
+     "memory_mb": 1024000, "gres": {"gpu": 8}, "gpu_alloc": 8, "rail": 1, "leaf": "leaf2",
+     "hca": "mlx5_0", "ib": {"state": "Active", "rate": 400}, "boot": "2026-12-01T08:12:00+00:00",
+     "drained_at": null, "drain_reason": null},
+    {"name": "gpu06", "role": "compute", "state": "alloc", "reason": null, "cpus": 64,
+     "memory_mb": 1024000, "gres": {"gpu": 8}, "gpu_alloc": 8, "rail": 1, "leaf": "leaf2",
+     "hca": "mlx5_0", "ib": {"state": "Active", "rate": 400}, "boot": "2026-12-01T08:12:00+00:00",
+     "drained_at": null, "drain_reason": null},
+    {"name": "gpu07", "role": "compute", "state": "idle", "reason": null, "cpus": 64,
+     "memory_mb": 1024000, "gres": {"gpu": 8}, "gpu_alloc": 0, "rail": 1, "leaf": "leaf2",
+     "hca": "mlx5_0", "ib": {"state": "Active", "rate": 400}, "boot": "2026-12-01T08:12:00+00:00",
+     "drained_at": null, "drain_reason": null},
+    {"name": "gpu08", "role": "compute", "state": "alloc", "reason": null, "cpus": 64,
+     "memory_mb": 1024000, "gres": {"gpu": 8}, "gpu_alloc": 8, "rail": 1, "leaf": "leaf2",
+     "hca": "mlx5_0", "ib": {"state": "Active", "rate": 400}, "boot": "2026-12-01T08:12:00+00:00",
+     "drained_at": null, "drain_reason": null}
+  ],
+  "jobs": [
+    {"id": 1041, "user": "alice", "account": "lab-a", "name": "llama-sft", "partition": "gpu",
+     "state": "RUNNING", "nodes": ["gpu01", "gpu02"], "need_nodes": 2, "gpus": 16,
+     "time_limit": "1-00:00:00", "start": "2026-12-03T09:14:00+00:00", "reason": null},
+    {"id": 1042, "user": "bob", "account": "lab-b", "name": "rag-index", "partition": "gpu",
+     "state": "RUNNING", "nodes": ["gpu03"], "need_nodes": 1, "gpus": 8,
+     "time_limit": "04:00:00", "start": "2026-12-03T10:02:00+00:00", "reason": null},
+    {"id": 1043, "user": "carol", "account": "lab-c", "name": "eval-mistral", "partition": "gpu",
+     "state": "PENDING", "nodes": [], "need_nodes": 2, "gpus": 16, "switches": true,
+     "time_limit": "02:00:00", "start": null, "reason": "Resources",
+     "submitted": "2026-12-03T11:40:00+00:00"},
+    {"id": 1044, "user": "bob", "account": "lab-b", "name": "finetune-small", "partition": "gpu",
+     "state": "PENDING", "nodes": [], "need_nodes": 1, "gpus": 8,
+     "time_limit": "08:00:00", "start": null, "reason": "AssocGrpGRES",
+     "submitted": "2026-12-03T11:52:00+00:00"},
+    {"id": 1045, "user": "alice", "account": "lab-a", "name": "vllm-bench", "partition": "gpu",
+     "state": "COMPLETING", "nodes": ["gpu05"], "need_nodes": 1, "gpus": 8,
+     "time_limit": "02:00:00", "start": "2026-12-03T10:20:00+00:00", "reason": null,
+     "completing_since": "2026-12-03T11:05:00+00:00"},
+    {"id": 1046, "user": "dave", "account": "lab-d", "name": "data-prep", "partition": "gpu",
+     "state": "RUNNING", "nodes": ["gpu06", "gpu08"], "need_nodes": 2, "gpus": 16,
+     "time_limit": "06:00:00", "start": "2026-12-03T08:30:00+00:00", "reason": null}
+  ],
+  "topology": {
+    "cluster_name": "nouslab",
+    "switches": {
+      "leaf1": ["gpu01", "gpu02", "gpu03", "gpu04"],
+      "leaf2": ["gpu05", "gpu06", "gpu07", "gpu08"]
+    }
+  },
+  "fabric": {
+    "sm": {"name": "sm-a", "state": "active", "priority": 100, "opensm_version": "3.3.23",
+           "partitions": "all=full, gpu=full"},
+    "switches": [
+      {"name": "leaf1", "tier": "leaf", "model": "QM9700", "ports": 64, "state": "up", "fw": "31.2010.6100"},
+      {"name": "leaf2", "tier": "leaf", "model": "QM9700", "ports": 64, "state": "up", "fw": "31.2010.6100"},
+      {"name": "spine1", "tier": "spine", "model": "QM9700", "ports": 64, "state": "up", "fw": "31.2010.6100"},
+      {"name": "spine2", "tier": "spine", "model": "QM9700", "ports": 64, "state": "up", "fw": "31.2010.6100"}
+    ],
+    "links": [
+      {"id": "L01", "kind": "server", "node": "gpu01", "port": 1, "leaf": "leaf1", "leaf_port": 1,
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "L02", "kind": "server", "node": "gpu02", "port": 1, "leaf": "leaf1", "leaf_port": 2,
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "L03", "kind": "server", "node": "gpu03", "port": 1, "leaf": "leaf1", "leaf_port": 3,
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "L04", "kind": "server", "node": "gpu04", "port": 1, "leaf": "leaf1", "leaf_port": 4,
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "L05", "kind": "server", "node": "gpu05", "port": 1, "leaf": "leaf2", "leaf_port": 1,
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "L06", "kind": "server", "node": "gpu06", "port": 1, "leaf": "leaf2", "leaf_port": 2,
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "L07", "kind": "server", "node": "gpu07", "port": 1, "leaf": "leaf2", "leaf_port": 3,
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "L08", "kind": "server", "node": "gpu08", "port": 1, "leaf": "leaf2", "leaf_port": 4,
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "U01", "kind": "uplink", "from": "leaf1", "to": "spine1", "state": "Active",
+       "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "U02", "kind": "uplink", "from": "leaf1", "to": "spine2",
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "U03", "kind": "uplink", "from": "leaf2", "to": "spine1",
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"},
+      {"id": "U04", "kind": "uplink", "from": "leaf2", "to": "spine2",
+       "state": "Active", "status": "LinkUp", "rate": 400, "errors": 0, "since": "2026-12-01T08:13:00+00:00"}
+    ]
+  },
+  "logs": {
+    "slurmctld": [
+      "2026-12-03T08:30:04+00:00 Node gpu06 now ALLOCATED",
+      "2026-12-03T08:30:04+00:00 Node gpu08 now ALLOCATED",
+      "2026-12-03T09:14:02+00:00 Node gpu01 now ALLOCATED",
+      "2026-12-03T09:14:02+00:00 Node gpu02 now ALLOCATED",
+      "2026-12-03T10:02:11+00:00 Node gpu03 now ALLOCATED",
+      "2026-12-03T11:05:40+00:00 Job 1045 completed, state COMPLETING",
+      "2026-12-03T11:40:12+00:00 Job 1043 waiting for Resources",
+      "2026-12-03T11:52:31+00:00 Job 1044 waiting for AssocGrpGRES"
+    ],
+    "slurmd": [
+      "2026-12-01T08:12:31+00:00 slurmd started on gpu07",
+      "2026-12-01T08:12:31+00:00 slurmd started on gpu04",
+      "2026-12-01T08:13:02+00:00 gpu04: port 1 LinkUp"
+    ],
+    "opensm": [
+      "2026-12-01T08:11:55+00:00 OpenSM 3.3.23 started, priority 100",
+      "2026-12-01T08:12:02+00:00 SUBNET UP: 4 switches, 8 channels",
+      "2026-12-01T08:12:02+00:00 routing: torus-2QoS, lid assignment complete"
+    ],
+    "slurmdbd": [
+      "2026-12-01T08:10:00+00:00 slurmdbd started",
+      "2026-12-03T11:52:31+00:00 accounting: AssocGrpGRES triggered for lab-b"
+    ]
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "host": "login01",
+  "os": "Ubuntu 24.04.1 LTS",
+  "kernel": "6.8.0-45-generic",
+  "target_version": "25.05.4",
+  "nodes": [
+    "gpu01",
+    "gpu02",
+    "gpu03",
+    "gpu04",
+    "gpu05",
+    "gpu06",
+    "gpu07",
+    "gpu08"
+  ],
+  "clock": {
+    "ntp": "chrony",
+    "synced": false,
+    "skew_ms": 4120
+  },
+  "users": {
+    "slurm": {
+      "uid": 64030,
+      "gid": 64030
+    },
+    "munge": {
+      "uid": 64031,
+      "gid": 64031
+    },
+    "consistent": false
+  },
+  "munge": {
+    "installed": false,
+    "version": "0.5.15",
+    "key_path": "/etc/munge/munge.key",
+    "key_sha": "9f2c41ab",
+    "key_mode": "0400",
+    "key_owner": "munge",
+    "service": "inactive",
+    "peers": {
+      "gpu01": "9f2c41ab",
+      "gpu02": "9f2c41ab",
+      "gpu03": "9f2c41ab",
+      "gpu04": "9f2c41ab",
+      "gpu05": "9f2c41ab",
+      "gpu06": "9f2c41ab",
+      "gpu07": "9f2c41ab",
+      "gpu08": "9f2c41ab"
+    }
+  },
+  "slurm": {
+    "installed": false,
+    "version": "25.05.4",
+    "prefix": "/opt/slurm",
+    "conf": "/etc/slurm/slurm.conf",
+    "conf_present": false,
+    "conf_valid": true,
+    "conf_errors": []
+  },
+  "dirs": {
+    "state": {
+      "path": "/var/spool/slurmctld",
+      "present": false,
+      "owner": "slurm",
+      "mode": "0750"
+    },
+    "spool": {
+      "path": "/var/spool/slurmd",
+      "present": false,
+      "owner": "slurm",
+      "mode": "0750"
+    },
+    "log": {
+      "path": "/var/log/slurm",
+      "present": false,
+      "owner": "slurm",
+      "mode": "0755"
+    }
+  },
+  "daemons": {
+    "slurmdbd": "inactive",
+    "slurmctld": "inactive",
+    "slurmd": {}
+  },
+  "dbd_registered": false,
+  "fabric": {
+    "ibstat": "ok",
+    "hcas": 8,
+    "opensm": "inactive",
+    "sm_priority": 15,
+    "subnet": "init",
+    "lids_assigned": 0,
+    "partitions": [
+      "all",
+      "gpu"
+    ],
+    "routing": "torus-2QoS"
+  },
+  "comment": "machine nue juste après l'installation de l'OS — état de départ du parcours de montage"
+}
