@@ -1,0 +1,50 @@
+name: poc-slurm-agentique / evals
+
+# Vérifie le POC Slurm agentique à chaque modification : analyseurs du backend
+# réel, 16 scénarios d'évals, et le déroulé complet du montage.
+# Aucun secret, aucun déploiement : le POC tourne hors ligne, en bibliothèque
+# standard. Rien ne part vers Scaleway.
+
+on:
+  push:
+    paths:
+      - "poc-slurm-agentique/**"
+      - ".github/workflows/poc-slurm-evals.yml"
+  pull_request:
+    paths:
+      - "poc-slurm-agentique/**"
+      - ".github/workflows/poc-slurm-evals.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: poc-slurm-agentique
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Analyseurs du backend réel (16 tests)
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Évals — 16 scénarios, sortie non nulle si régression
+        run: python3 evals/run_evals.py
+
+      - name: Déroulé de montage depuis une machine nue
+        run: python3 agent/labctl.py build
+
+      - name: Rapport d'évals (artefact)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: poc-slurm-agentique-rapport
+          path: poc-slurm-agentique/evals/report.json
+          if-no-files-found: warn

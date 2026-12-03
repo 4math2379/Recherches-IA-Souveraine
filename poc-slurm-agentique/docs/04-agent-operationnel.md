@@ -191,32 +191,62 @@ Un prompt se contourne par injection ; une politique dans l'exécuteur, non.
 
 ---
 
-## Passer du jumeau au lab réel
+## Le backend réel : `LiveCluster`
 
-Les 19 outils portent déjà la commande équivalente (`Tool.command`), et la trace
-l'affiche. Le câblage réel consiste à remplacer les lectures du jumeau par des
-appels `subprocess` :
+Le jumeau sert aux évals ; le réel sert au métier. Les deux exposent **la même
+interface** (`status`, `list_nodes`, `node_inspect`, `job_inspect`,
+`pending_reason`, `fabric_status`, `topology_check`, `logs`, puis les mutations),
+donc `Registry`, `Policy`, `Agent` et les planificateurs sont inchangés : on
+change le monde sous les outils, pas les outils.
 
-| Outil | Commande à exécuter | Parsing |
+```bash
+# lecture seule (défaut) : l'agent regarde le cluster, il ne le touche pas
+python3 agent/labctl.py --backend live status
+python3 agent/labctl.py --backend live nodes --state down
+python3 agent/labctl.py --backend live fabric
+python3 agent/labctl.py --backend live pending 1043
+python3 agent/labctl.py --backend live logs slurmctld
+
+# mutations : deux clés, dans cet ordre
+python3 agent/labctl.py --backend live --allow-mutations drain ...        # refusé si absent
+python3 agent/labctl.py --backend live --allow-mutations --execute ...    # exécute vraiment
+```
+
+| Outil | Commande réelle | Analyse |
 |---|---|---|
-| `get_node` | `scontrol show node <n> -o` | `clé=valeur` séparés par des espaces |
-| `list_nodes` | `sinfo -h -N -o "%N\|%T\|%E\|%G"` | 4 champs |
-| `get_job` | `scontrol show job <id> -o` | idem |
-| `why_pending` | `squeue -h -j <id> -o "%r"` | un mot |
-| `get_fabric_status` | `ibstat -p`, `iblinkinfo --link` | ports et états |
-| `check_topology` | `ibnetdiscover` puis diff avec `topology.conf` | comme `ib2slurm.py` |
-| `drain_node` | `scontrol update NodeName=<n> State=DRAIN Reason="…"` | code retour |
-| `repair_link` | `ibsim> Link …` ou `mlxlink -d <dev> -p <port> --port-state` | code retour |
+| `get_node` | `scontrol show node <n> -o` | `clé=valeur`, valeurs à espaces préservées |
+| `list_nodes` | `sinfo -h -N -o "%N\|%T\|%G\|%C\|%E"` | état, GRES, CPU, motif |
+| `get_job` / `why_pending` | `scontrol show job -o`, `squeue -o` | idem |
+| `get_fabric_status` | `ibstat`, `sminfo` | HCA, port, LID, maître |
+| `check_topology` | `scontrol show topology` vs `topology.conf` | plages `gpu[01-04]` dépliées |
+| `drain_node` / `undrain_node` | `scontrol update NodeName=… State=…` | code retour |
+| `cancel_job` | `scancel` | approbation + portée, comme avant |
 
-Deux précautions : (1) garder la même politique d'approbation, sinon le POC
-n'aura servi à rien ; (2) ne pas exposer `ibsim` en production — l'outil
-`repair_link` doit alors refuser, et l'agent escalader vers l'outil de gestion
-du commutateur.
+Deux refus volontaires, et ils sont testés :
+
+- **`repair_link`** : rétablir un lien demande le commutateur (MLNX-OS,
+  `mlxlink`) ou UFM. En ligne de commande locale, il n'y a pas d'équivalent
+  honnête — l'outil refuse et l'agent escalade.
+- **`sync_topology`** : régénérer `topology.conf` exige `ibnetdiscover` sur le
+  SM ; l'outil renvoie vers votre `ib2slurm.py` au lieu d'inventer un fichier.
+
+Et deux limites assumées de la vue fabric : `ibstat` ne montre que les HCAs de
+l'hôte courant (la carte complète demande `ibnetdiscover` côté SM), et les
+mutations sont **fermées par défaut** — un serveur MCP headless n'a pas
+d'approbateur, donc il refuse au lieu d'agir.
+
+**État de validation, sans enjolivement :** les analyseurs (`scontrol -o` avec
+valeurs à espaces, `sinfo`, `ibstat`, `sminfo`, plages de noms) sont testés —
+16 tests, `python3 -m unittest discover -s tests` — sur des sorties au **format
+documenté**, pas capturées sur un cluster en fonctionnement. La validation
+restante se fait sur le lab niveau 0+ : c'est l'objet de l'issue ouverte.
 
 ---
 
 ## Limites assumées
 
+- Le backend réel n'a pas encore tourné contre un contrôleur Slurm : les
+  analyseurs sont testés sur fixtures, l'intégration reste à valider en lab.
 - Le jumeau modélise un cluster **statique** : pas d'ordonnancement réel, pas de
   files de priorité, pas de backfill. Les 16 scénarios testent la logique de
   diagnostic et les garde-fous, pas le scheduler de SchedMD.

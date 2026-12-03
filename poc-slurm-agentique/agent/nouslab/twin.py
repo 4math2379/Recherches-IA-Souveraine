@@ -21,6 +21,46 @@ import pathlib
 NODE_STATES = {"idle", "alloc", "mixed", "down", "drain", "draining", "drained", "reserved"}
 
 
+def explain_pending(job: dict, idle_nodes: list[str]) -> dict:
+    """Traduit une raison d'attente Slurm en explication + levier.
+
+    Partagé par le jumeau et le backend live : une même raison doit produire la
+    même explication, sinon les évals ne prouvent plus rien sur le réel.
+    """
+    jid = int(job["id"])
+    reason = job.get("reason") or "Priority"
+    out = {"job": jid, "pending": True, "reason": reason, "user": job.get("user"),
+           "account": job.get("account"),
+           "requested": {"nodes": job.get("need_nodes"), "gpus": job.get("gpus")},
+           "idle_nodes": idle_nodes}
+    if reason == "Resources":
+        out["explanation"] = (
+            f"{job.get('need_nodes')} nœud(s) demandé(s), {len(idle_nodes)} libre(s)"
+            + (" (contrainte --switches : les nœuds libres ne partagent pas la même feuille)"
+               if job.get("switches") else ""))
+        out["unblock"] = "attendre la libération d'un lot cohérent, ou assouplir --switches"
+    elif reason == "AssocGrpGRES":
+        out["explanation"] = (f"quota GRES du compte {job.get('account')} atteint "
+                              f"(demande {job.get('gpus')} GPU)")
+        out["unblock"] = "augmenter GrpTRES sur l'association, ou réduire la demande"
+    elif reason == "QOSMaxGRESPerUser":
+        out["explanation"] = "plafond QOS par utilisateur atteint"
+        out["unblock"] = "attendre la fin d'un job de l'utilisateur, ou revoir le QOS"
+    elif reason == "Dependency":
+        out["explanation"] = f"dépend de {job.get('dependency')}"
+        out["unblock"] = "traiter le job amont"
+    elif reason in ("Priority", "None"):
+        out["explanation"] = "des jobs de priorité supérieure sont devant"
+        out["unblock"] = "attendre, ou revoir les facteurs d'ordonnancement"
+    elif reason in ("ReqNodeNotAvail", "NodeDown"):
+        out["explanation"] = "nœuds demandés indisponibles (drainés ou DOWN)"
+        out["unblock"] = "vérifier l'état des nœuds demandés (scontrol show node)"
+    else:
+        out["explanation"] = f"raison rapportée par Slurm : {reason}"
+        out["unblock"] = "inspecter scontrol show job"
+    return out
+
+
 def utcnow() -> str:
     return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
 
@@ -107,6 +147,14 @@ class Twin:
             "fingerprint": self.fingerprint(),
         }
 
+    def list_nodes(self, state: str | None = None) -> list[dict]:
+        """Liste légère, au même format que le backend live."""
+        return [{"name": n["name"], "state": n["state"],
+                 "reason": n.get("drain_reason") or n.get("reason"),
+                 "gpus": n["gres"].get("gpu", 0), "leaf": n.get("leaf"),
+                 "ib": (n.get("ib") or {}).get("state")}
+                for n in self.state["nodes"] if not state or n["state"] == state]
+
     def node_inspect(self, name: str) -> dict:
         n = copy.deepcopy(self.node(name))
         link = self._node_link(name)
@@ -123,36 +171,9 @@ class Twin:
         j = self.job(job_id)
         if j["state"] != "PENDING":
             return {"job": int(job_id), "pending": False, "state": j["state"]}
-        reason = j.get("reason", "Priority")
-        out = {"job": int(job_id), "pending": True, "reason": reason, "user": j["user"],
-               "account": j.get("account"), "requested": {"nodes": j["need_nodes"], "gpus": j.get("gpus")}}
         free = [n["name"] for n in self.state["nodes"]
                 if n["state"] == "idle" and n["gres"].get("gpu", 0) > 0]
-        out["idle_nodes"] = free
-        if reason == "Resources":
-            out["explanation"] = (
-                f"{j['need_nodes']} nœud(s) demandé(s), {len(free)} libre(s)"
-                + (" (contrainte --switches : les nœuds libres ne partagent pas la même feuille)"
-                   if j.get("switches") else "")
-            )
-            out["unblock"] = "attendre la libération d'un lot cohérent, ou assouplir --switches"
-        elif reason == "AssocGrpGRES":
-            out["explanation"] = (f"quota GRES du compte {j.get('account')} atteint "
-                                  f"(demande {j.get('gpus')} GPU)")
-            out["unblock"] = "augmenter GrpTRES sur l'association, ou réduire la demande"
-        elif reason == "QOSMaxGRESPerUser":
-            out["explanation"] = "plafond QOS par utilisateur atteint"
-            out["unblock"] = "attendre la fin d'un job de l'utilisateur, ou revoir le QOS"
-        elif reason == "Dependency":
-            out["explanation"] = f"dépend de {j.get('dependency')}"
-            out["unblock"] = "traiter le job amont"
-        elif reason == "Priority":
-            out["explanation"] = "des jobs de priorité supérieure sont devant"
-            out["unblock"] = "attendre, ou revoir les facteurs d'ordonnancement"
-        else:
-            out["explanation"] = "raison non modélisée par le jumeau"
-            out["unblock"] = "inspecter scontrol show job"
-        return out
+        return explain_pending(j, free)
 
     def fabric_status(self) -> dict:
         links = self.state["fabric"]["links"]

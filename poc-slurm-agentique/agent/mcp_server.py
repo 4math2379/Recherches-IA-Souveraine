@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "agent"))
 from nouslab import AuditLog, Registry, Twin  # noqa: E402
 from nouslab.bootstrap import HostRegistry  # noqa: E402
 from nouslab.host import Host  # noqa: E402
+from nouslab.live import LiveCluster  # noqa: E402
 
 PROTOCOL = "2024-11-05"
 
@@ -36,22 +37,39 @@ def deny(tool, args, decision):
     return False, "serveur MCP sans approbateur : action irréversible refusée"
 
 
-def build_registry(world: str, state: str | None):
+def build_registry(world: str, state: str | None, backend: str = "twin",
+                   allow_mutations: bool = False, execute: bool = False,
+                   ib_host: str | None = None):
     audit = AuditLog(ROOT / "evals" / f"audit-mcp-{world}.jsonl")
     if world == "host":
         return HostRegistry(Host(state or ROOT / "lab" / "node-fresh.json"), audit,
                             approve=deny)
+    if backend == "live":
+        # Un serveur MCP headless n'a pas d'approbateur : les mutations restent
+        # fermées à moins d'être explicitement ouvertes au lancement.
+        cluster = LiveCluster(allow_mutations=allow_mutations,
+                              dry_run=not execute, ib_host=ib_host,
+                              protected_nodes=["login01"])
+        return Registry(cluster, audit, approve=deny)
     return Registry(Twin(state or ROOT / "lab" / "cluster.json"), audit, approve=deny)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--world", choices=["cluster", "host"], default="cluster")
+    ap.add_argument("--backend", choices=["twin", "live"], default="twin",
+                    help="twin = jumeau (défaut) ; live = Slurm réel")
+    ap.add_argument("--allow-mutations", action="store_true",
+                    help="live : ouvrir les actions modifiantes (défaut : lecture seule)")
+    ap.add_argument("--execute", action="store_true",
+                    help="live : exécuter au lieu de seulement afficher la commande")
+    ap.add_argument("--ib-host", default=None)
     ap.add_argument("--state", default=None)
     ap.add_argument("--actor", default="alice")
     args = ap.parse_args()
 
-    reg = build_registry(args.world, args.state)
+    reg = build_registry(args.world, args.state, args.backend,
+                         args.allow_mutations, args.execute, args.ib_host)
     reg.ctx.actor = {"user": args.actor, "role": "operator", "account": "lab-a"}
 
     def reply(mid, payload):

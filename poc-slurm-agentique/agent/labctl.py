@@ -22,12 +22,24 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "agent"))
 
-from nouslab import Agent, AuditLog, Registry, RulePlanner, Twin  # noqa: E402
+from nouslab import Agent, AuditLog, Registry, RulePlanner, Twin, TwinError  # noqa: E402
 from nouslab.bootstrap import BuildPlanner, HostRegistry  # noqa: E402
 from nouslab.host import CHECKS, Host  # noqa: E402
+from nouslab.live import LiveCluster, LiveError  # noqa: E402
 
+World = Twin | LiveCluster
 STATE = ROOT / "lab" / "cluster.json"
 HOST_STATE = ROOT / "lab" / "node-fresh.json"   # machine nue : c'est le sujet du montage
+
+
+def open_world(args):
+    """Le même jeu d'outils, deux mondes : jumeau (défaut) ou cluster réel."""
+    if getattr(args, "backend", "twin") == "live":
+        return LiveCluster(allow_mutations=getattr(args, "allow_mutations", False),
+                           dry_run=not getattr(args, "execute", False),
+                           ib_host=getattr(args, "ib_host", None),
+                           protected_nodes=["login01"])
+    return Twin(STATE)
 
 
 # ------------------------------------------------------------------ approbation
@@ -40,7 +52,7 @@ def cli_approval(tool: str, args: dict, decision) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------------------- affichage
-def show_status(twin: Twin) -> None:
+def show_status(twin: World) -> None:
     s = twin.status()
     print(f"\ncluster {s['cluster']} · empreinte {s['fingerprint']}")
     print(f"  nœuds    {s['nodes']['total']}  " +
@@ -53,36 +65,48 @@ def show_status(twin: Twin) -> None:
           f"· {f['down']} down · SM {f['sm']}")
 
 
-def show_nodes(twin: Twin, state: str | None) -> None:
+def show_nodes(twin: World, state: str | None) -> None:
     print(f"\n{'nœud':<9} {'état':<10} {'GPU':>4}  {'feuille':<7} {'IB':<8} motif")
     print("-" * 74)
-    for n in twin.state["nodes"]:
-        if state and n["state"] != state:
-            continue
-        ib = (n.get("ib") or {}).get("state", "-")
-        print(f"{n['name']:<9} {n['state']:<10} {n['gres'].get('gpu', 0):>4}  "
-              f"{str(n.get('leaf') or '-'):<7} {ib:<8} {n.get('drain_reason') or n.get('reason') or ''}")
+    for n in twin.list_nodes(state):
+        print(f"{n['name']:<9} {n['state']:<10} {n['gpus']:>4}  "
+              f"{str(n.get('leaf') or '-'):<7} {str(n.get('ib') or '-'):<8} "
+              f"{n.get('reason') or ''}")
 
 
-def show_fabric(twin: Twin) -> None:
+def show_fabric(twin: World) -> None:
     fab = twin.fabric_status()
-    print(f"\nSM {fabric_sm(twin)} · {fab['summary']['server_links']} liens serveur · "
-          f"{fab['summary']['down']} lien(s) down")
-    print(f"\n{'lien':<5} {'type':<7} {'extrémité':<18} {'état':<9} {'Gb/s':>5}  erreurs")
-    print("-" * 60)
+    sm = fab.get("sm") or {}
+    label = sm.get("name") or "sm"
+    label += f" ({sm.get('state')}"
+    if sm.get("priority"):
+        label += f", prio {sm['priority']}"
+    label += ")"
+    print(f"\nSM {label} · {fab['summary']['server_links']} lien(s) serveur · "
+          f"{fab['summary']['down']} down")
+    if fab.get("note"):
+        print(f"note : {fab['note']}")
+    print(f"\n{'lien':<9} {'type':<7} {'extrémité':<20} {'état':<9} {'Gb/s':>5}  erreurs")
+    print("-" * 66)
     for l in fab["links"]:
-        end = f"{l['node']}:{l['port']} → {l['leaf']}" if l.get("node") else \
-              f"{l.get('from')} → {l.get('to')}"
-        print(f"{l['id']:<5} {l.get('kind', 'server'):<7} {end:<18} {l['state']:<9} "
-              f"{l['rate']:>5}  {l['errors']}")
+        if l.get("node"):
+            end = f"{l['node']}:{l.get('port')} → {l.get('leaf') or '-'}"
+        elif l.get("from"):
+            end = f"{l['from']} → {l['to']}"
+        else:
+            end = l["id"]
+        rate = l.get("rate")
+        print(f"{l['id']:<9} {l.get('kind', 'server'):<7} {end:<20} "
+              f"{str(l.get('state')):<9} {(rate if rate is not None else '-'):>5}  "
+              f"{l.get('errors', 0)}")
 
 
-def fabric_sm(twin: Twin) -> str:
-    sm = twin.state["fabric"]["sm"]
-    return f"{sm['name']} ({sm['state']}, prio {sm['priority']})"
+def show_logs(twin, unit: str, lines: int = 30) -> None:
+    for line in twin.logs(unit, lines):
+        print(line)
 
 
-def show_job(twin: Twin, job_id: int) -> None:
+def show_job(twin: World, job_id: int) -> None:
     j = twin.job_inspect(job_id)
     print(f"\njob {j['id']} « {j['name']} » · {j['state']} · {j['user']}/{j.get('account')}")
     print(f"  nœuds {', '.join(j.get('nodes') or ['-'])} · {j.get('gpus')} GPU · "
@@ -159,6 +183,48 @@ def cmd_audit(path: str) -> None:
     print(f"\nvérification : {log.verify()}")
 
 
+# action CLI -> outil de la surface unique. `act` ne contourne jamais la
+# politique : il passe par le même exécuteur que l'agent. C'est la règle.
+ACTIONS = {
+    "drain":         ("drain_node",      2, "retirer un nœud du service : drain <nœud> <motif>"),
+    "resume":        ("undrain_node",    1, "remettre un nœud en service : resume <nœud>"),
+    "requeue":       ("requeue_job",     1, "remettre un job en file : requeue <job>"),
+    "cancel":        ("cancel_job",      1, "annuler un job : cancel <job>"),
+    "relink":        ("repair_link",     1, "rétablir un lien IB : relink <lien>"),
+    "sync-topology": ("sync_topology",   0, "régénérer topology.conf"),
+    "reconfig":      ("reconfig_cluster", 0, "recharger les démons"),
+}
+
+
+def cmd_act(world, args) -> None:
+    """Un seul geste, hors boucle d'agent — mais par l'exécuteur, donc under politique."""
+    tool, arity, _ = ACTIONS[args.action]
+    if len(args.params) != arity:
+        print(f"usage : {args.action} attend {arity} argument(s)", file=sys.stderr)
+        raise SystemExit(2)
+
+    audit = AuditLog(ROOT / "evals" / "audit-act.jsonl")
+    reg = Registry(world, audit, approve=cli_approval)
+    reg.ctx.actor = {"user": "alice", "role": "operator", "account": "lab-a"}
+
+    p = list(args.params)
+    if tool == "drain_node":
+        call_args = {"node": p[0], "reason": p[1]}
+    elif tool == "undrain_node":
+        call_args = {"node": p[0]}
+    elif tool == "repair_link":
+        call_args = {"link_id": p[0]}
+    elif tool in ("requeue_job", "cancel_job"):
+        call_args = {"job_id": int(p[0])}
+    else:
+        call_args = {}
+
+    out = reg.call(tool, call_args, reg.ctx)
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    print(f"audit : {audit.verify()} — dernière entrée : "
+          f"{audit.entries[-1]['decision']['rule'] or 'ok'}")
+
+
 def cmd_explain(cid: str) -> None:
     c = next((c for c in CHECKS if c.id == cid), None)
     if c is None:
@@ -172,6 +238,13 @@ def cmd_explain(cid: str) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(prog="labctl", description="Console du POC Slurm agentique")
+    ap.add_argument("--backend", choices=["twin", "live"], default="twin",
+                    help="twin = jumeau (défaut) ; live = cluster Slurm réel")
+    ap.add_argument("--allow-mutations", action="store_true",
+                    help="live : autorise les actions modifiantes (défaut : lecture seule)")
+    ap.add_argument("--execute", action="store_true",
+                    help="live : exécute vraiment (sinon la commande est seulement affichée)")
+    ap.add_argument("--ib-host", default=None, help="live : hôte pour ibstat (via ssh)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status")
@@ -184,21 +257,37 @@ def main() -> int:
     a = sub.add_parser("audit"); a.add_argument("--path", default=str(ROOT / "evals" / "audit.jsonl"))
     e = sub.add_parser("explain"); e.add_argument("check")
     sub.add_parser("topology")
+    lg = sub.add_parser("logs"); lg.add_argument("unit"); lg.add_argument("--lines", type=int, default=30)
+    act = sub.add_parser("act", help="un seul geste nommé, hors boucle d'agent")
+    act.add_argument("action", choices=list(ACTIONS))
+    act.add_argument("params", nargs="*")
 
     args = ap.parse_args()
+    world = open_world(args)
+
+    try:
+        return dispatch(args, world)
+    except (TwinError, LiveError) as exc:
+        print(f"erreur : {exc}", file=sys.stderr)
+        return 1
+
+
+def dispatch(args, world) -> int:
 
     if args.cmd == "status":
-        show_status(Twin(STATE))
+        show_status(world)
     elif args.cmd == "nodes":
-        show_nodes(Twin(STATE), args.state)
+        show_nodes(world, args.state)
     elif args.cmd == "fabric":
-        show_fabric(Twin(STATE))
+        show_fabric(world)
     elif args.cmd == "job":
-        show_job(Twin(STATE), args.job_id)
+        show_job(world, args.job_id)
     elif args.cmd == "pending":
-        print(json.dumps(Twin(STATE).pending_reason(args.job_id), indent=2, ensure_ascii=False))
+        print(json.dumps(world.pending_reason(args.job_id), indent=2, ensure_ascii=False))
     elif args.cmd == "topology":
-        print(json.dumps(Twin(STATE).topology_check(), indent=2, ensure_ascii=False))
+        print(json.dumps(world.topology_check(), indent=2, ensure_ascii=False))
+    elif args.cmd == "logs":
+        show_logs(world, args.unit, args.lines)
     elif args.cmd == "build":
         cmd_build(args.apply)
     elif args.cmd == "run":
@@ -207,6 +296,8 @@ def main() -> int:
         cmd_audit(args.path)
     elif args.cmd == "explain":
         cmd_explain(args.check)
+    elif args.cmd == "act":
+        cmd_act(world, args)
     return 0
 
 

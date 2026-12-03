@@ -171,7 +171,8 @@ footer{border-top:1px solid var(--line);padding-top:20px;color:var(--muted);font
 </svg>
 <figcaption>Le planificateur ne choisit que parmi 19 outils ; l'exécuteur applique la politique avant d'agir et
 journalise ; les deux mondes sont des états JSON, donc les 16 scénarios se rejouent à l'identique.
-Le lab réel (ibsim + OpenSM + Slurm) se branche derrière la même surface d'outils.</figcaption>
+Le lab réel se branche derrière la même surface d'outils : backend <code>live</code>, lecture seule par
+défaut, deux clés pour les mutations.</figcaption>
 </figure>
 
 <div class="cards">
@@ -247,7 +248,12 @@ Le lab réel (ibsim + OpenSM + Slurm) se branche derrière la même surface d'ou
 python3 agent/labctl.py build                 # machine nue -> cluster monté (10 correctifs)
 python3 agent/labctl.py run 07-leaf-blast-radius
 python3 evals/run_evals.py                    # 16 scénarios, sortie non nulle si régression
-python3 agent/labctl.py audit --path evals/audit-build.jsonl</code></pre>
+python3 -m unittest discover -s tests         # analyseurs du backend réel (16 tests)
+python3 agent/labctl.py audit --path evals/audit-build.jsonl
+
+# sur le cluster réel : lecture seule par défaut, mutations sous deux clés
+python3 agent/labctl.py --backend live status
+python3 agent/labctl.py --backend live --allow-mutations --execute act drain gpu07 "lien IB Down"</code></pre>
 </section>
 
 <footer>

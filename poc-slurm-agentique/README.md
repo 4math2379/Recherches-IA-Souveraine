@@ -23,6 +23,11 @@ cd poc-slurm-agentique
 python3 agent/labctl.py build          # monte un cluster depuis une machine nue
 python3 agent/labctl.py run 01-node-down-ib   # rejoue une panne de lien IB
 python3 evals/run_evals.py             # les 16 scénarios, avec assertions
+python3 -m unittest discover -s tests  # analyseurs du backend réel
+
+# sur le lab réel (0+) : lecture seule par défaut, mutations sous deux clés
+python3 agent/labctl.py --backend live status
+python3 agent/labctl.py --backend live --allow-mutations --execute drain ...
 ```
 
 Aucune dépendance : Python 3.10+, bibliothèque standard uniquement.
@@ -73,12 +78,14 @@ poc-slurm-agentique/
 │   ├── slurm.conf  topology.conf  gres.conf  cgroup.conf  opensm.conf
 │   └── prolog-ib.sh  epilog-ib.sh  contrôle de santé IB avant chaque job
 ├── agent/
-│   ├── nouslab/                    twin, host, outils, politique, audit, boucle
+│   ├── nouslab/                    twin, live, host, outils, politique, audit, boucle
 │   ├── labctl.py                   console (status, build, run, audit, explain)
 │   └── mcp_server.py               serveur MCP stdio (19 outils)
-└── evals/
-    ├── scenarios.json              16 scénarios (11 exploitation, 5 montage)
-    └── run_evals.py                harnais + assertions
+├── evals/
+│   ├── scenarios.json              16 scénarios (11 exploitation, 5 montage)
+│   └── run_evals.py                harnais + assertions
+└── tests/
+    └── test_live_parsers.py         analyseurs du backend réel + garde-fous
 ```
 
 ---
@@ -101,10 +108,11 @@ toute suppression ou réécriture.
 
 ## Brancher sur le vrai lab
 
-Le POC est conçu pour être rejoué sur le lab niveau 0+ (ibsim + OpenSM + Slurm).
-Les 19 outils portent déjà leur commande équivalente ; la table de
-correspondance et les précautions sont en fin de
-[`docs/04-agent-operationnel.md`](docs/04-agent-operationnel.md#passer-du-jumeau-au-lab-réel).
+Le backend `live` est en place : même surface d'outils, mêmes garde-fous, mais
+les lectures viennent de `scontrol`/`sinfo`/`ibstat` et les écritures de
+`scontrol update`/`scancel`. Détail, table de correspondance et refus
+volontaires (`repair_link`, `sync_topology`) :
+[`docs/04-agent-operationnel.md`](docs/04-agent-operationnel.md#le-backend-réel--livecluster).
 
 ---
 

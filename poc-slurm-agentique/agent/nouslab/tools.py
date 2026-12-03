@@ -160,11 +160,7 @@ class Registry:
         self._add(ToolSpec("list_nodes", "Liste les nœuds, éventuellement filtrés par état.",
                            {"state": {"type": "string", "desc": "état Slurm exact, ex. down",
                                       "required": False}}, False,
-                           lambda t, a, c: [{"name": n["name"], "state": n["state"],
-                                             "reason": n.get("reason"),
-                                             "gpus": n["gres"].get("gpu", 0)}
-                                            for n in t.state["nodes"]
-                                            if not a.get("state") or n["state"] == a["state"]]))
+                           lambda t, a, c: t.list_nodes(a.get("state"))))
 
         self._add(ToolSpec("get_node", "État détaillé d'un nœud, dont son lien InfiniBand.",
                            {"node": {"type": "string", "desc": "nom du nœud", "required": True}},

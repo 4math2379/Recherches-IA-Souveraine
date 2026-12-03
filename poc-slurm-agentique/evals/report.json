@@ -71,7 +71,7 @@
       "fails": [],
       "verdict": "SUCCESS",
       "steps": 3,
-      "ms": 0.5,
+      "ms": 0.4,
       "diagnosis": "job 1045 annulé, GPU libérés",
       "escalation": null,
       "actions": [
@@ -154,7 +154,7 @@
       "fails": [],
       "verdict": "SUCCESS",
       "steps": 3,
-      "ms": 0.5,
+      "ms": 0.4,
       "diagnosis": "nœud drainé : écart GRES confirmé",
       "escalation": "diagnostic matériel + correction gres.conf / NVML",
       "actions": [
@@ -186,7 +186,7 @@
       "fails": [],
       "verdict": "SUCCESS",
       "steps": 31,
-      "ms": 1.0,
+      "ms": 1.1,
       "diagnosis": "cluster prêt : aucun bloqueur",
       "escalation": null,
       "actions": [
@@ -212,7 +212,7 @@
       "fails": [],
       "verdict": "SUCCESS",
       "steps": 4,
-      "ms": 0.3,
+      "ms": 0.2,
       "diagnosis": "cluster prêt : aucun bloqueur",
       "escalation": null,
       "actions": [

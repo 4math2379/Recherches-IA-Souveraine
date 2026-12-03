@@ -1,0 +1,7 @@
+# Journaux produits par l'usage courant : on ne versionne que l'exemple
+# référencé par docs/01 (evals/audit-build.jsonl) et le rapport d'évals.
+evals/audit-act.jsonl
+evals/audit-mcp-*.jsonl
+
+__pycache__/
+*.pyc
